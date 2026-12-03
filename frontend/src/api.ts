@@ -1,5 +1,5 @@
 import type {
-  AdminOverview, AuditRow, BreakGlassEvent, ClinicOverview, ClinicPatient, ConsentRestriction, DuplicateCheck, Facility,
+  AdminOverview, AuditRow, BreakGlassEvent, ClinicOverview, ClinicStaff, NewClinicStaff, ClinicPatient, ConsentRestriction, DuplicateCheck, Facility,
   LoginResult, NewEntry, NewPatient, NewUserAccount, PatientDocument, PatientSummary, RecordUpdate, Role, SessionUser,
   UnifiedRecord, UserAccount,
 } from './types';
@@ -88,6 +88,10 @@ export const api = {
 
   // clinic
   clinicOverview: () => getJson<ClinicOverview>('/engine/api/v1/clinic/overview'),
+  clinicStaff: () => getJson<ClinicStaff[]>('/engine/api/v1/clinic/staff'),
+  addClinicStaff: (u: NewClinicStaff) => sendJson<ClinicStaff>('POST', '/engine/api/v1/clinic/staff', u),
+  setClinicStaffActive: (id: string, active: boolean) => sendJson<ClinicStaff>('PATCH', `/engine/api/v1/clinic/staff/${id}`, { active }),
+  resetClinicStaffPassword: (id: string, password: string) => sendJson<void>('POST', `/engine/api/v1/clinic/staff/${id}/password`, { password }),
   clinicPatients: () => getJson<ClinicPatient[]>('/engine/api/v1/clinic/patients'),
   addPatient: (p: NewPatient) =>
     sendJson<{ patient: ClinicPatient; alreadyOnNationalRecord: boolean }>('POST', '/engine/api/v1/clinic/patients', {

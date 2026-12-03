@@ -81,8 +81,8 @@ Any property can be overridden on the command line, e.g.
 ## 5. Tests
 
 ```bash
-cd backend && mvn test                                   # 51 unit tests (JUnit 5)
-python tests/api_integration_test.py http://localhost:8080   # 42 API integration tests
+cd backend && mvn test                                   # 53 unit tests (JUnit 5)
+python tests/api_integration_test.py http://localhost:8080   # 44 API integration tests
 python tests/performance_test.py http://localhost:8080       # latency / throughput measurement
 ```
 
@@ -119,6 +119,7 @@ All endpoints except sign-in need `Authorization: Bearer <token>` from the sign-
 | `GET /engine/api/v1/admin/break-glass`, `POST …/break-glass/{id}/review` | admin | Review break-glass events |
 | `GET /engine/api/v1/clinic/overview`, `/clinic/patients`, `/clinic/updates` | clinic | Clinic dashboard, patients, updates to review |
 | `POST /engine/api/v1/clinic/patients`, `/clinic/updates/{id}/review` | clinic | Manual intake; mark update reviewed |
+| `GET, POST /engine/api/v1/clinic/staff`; `PATCH /clinic/staff/{id}`; `POST /clinic/staff/{id}/password` | clinic | Add, disable and reset passwords for **its own** clinicians, nurses and clinic staff |
 | `GET /engine/api/v1/admin/overview`, `/admin/audit`, `/admin/updates` | admin | Who is signed in, audit log, updates |
 | `GET, POST /engine/api/v1/admin/facilities`, `/admin/users`; `PATCH /admin/users/{id}`; `POST /admin/users/{id}/password` | admin | Clinics and accounts |
 

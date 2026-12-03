@@ -612,6 +612,40 @@ def _():
     return f"patients {o['stats']['patients']}, facilities {o['stats']['facilities']}, record views today {o['stats']['recordViewsToday']}; identifiers found: none"
 
 
+# ---------------------------------------------------------------- REQ-012: clinic manages its own staff
+
+
+@tc("IT-43", "REQ-012", "Clinic adds a nurse at its own hospital, resets her password and disables the account", "201 at own facility; nurse signs in; reset 204 (old 401, new 200); disable ends access")
+def _():
+    s, p, _ = call("POST", "/engine/api/v1/clinic/staff", S["clinic"], body={
+        "username": "n.sithole", "fullName": "Sr N. Sithole", "password": "FirstPass2026", "role": "CLINICIAN"})
+    assert s == 201, (s, p)
+    nurse = js(p)
+    s1, b1 = login("n.sithole", "FirstPass2026", "CLINICIAN")
+    assert s1 == 200 and b1["user"]["facilityName"] == "Braamfontein General Hospital", (s1, b1)
+    listed = [x["username"] for x in js(call("GET", "/engine/api/v1/clinic/staff", S["clinic"])[1])]
+    r, _, _ = call("POST", f"/engine/api/v1/clinic/staff/{nurse['id']}/password", S["clinic"], body={"password": "SecondPass2026"})
+    old, _ = login("n.sithole", "FirstPass2026", "CLINICIAN")
+    new, b2 = login("n.sithole", "SecondPass2026", "CLINICIAN")
+    d, _, _ = call("PATCH", f"/engine/api/v1/clinic/staff/{nurse['id']}", S["clinic"], body={"active": False})
+    after, _, _ = call("GET", "/security/api/v1/auth/me", b2["token"])
+    assert "n.sithole" in listed and (r, old, new, d, after) == (204, 401, 200, 200, 401), (listed, r, old, new, d, after)
+    return f"created at {b1['user']['facilityName']}; signs in 200; reset {r} (old {old}, new {new}); disabled {d}, her token now {after}"
+
+
+@tc("IT-44", "REQ-012 / Security", "Clinic cannot manage administrators or another hospital's staff; clinicians cannot manage staff", "ADMIN role 400; other facility 404; admin account 404; clinician 403")
+def _():
+    s1, _, _ = call("POST", "/engine/api/v1/clinic/staff", S["clinic"], body={
+        "username": "sneaky.admin", "fullName": "X", "password": "LongEnough1", "role": "ADMIN"})
+    s2, _, _ = call("POST", f"/engine/api/v1/clinic/staff/{S['clin2_user']['id']}/password", S["clinic"], body={"password": "Hijack2026!"})
+    s3, _, _ = call("PATCH", f"/engine/api/v1/clinic/staff/{S['admin_user']['id']}", S["clinic"], body={"active": False})
+    s4, _, _ = call("GET", "/engine/api/v1/clinic/staff", S["clin"])
+    still, sb = login("a.khumalo", CLINICIAN_PW, "CLINICIAN")
+    call("POST", "/security/api/v1/auth/logout", sb["token"])  # keep a.khumalo signed out for IT-29
+    assert (s1, s2, s3, s4, still) == (400, 404, 404, 403, 200), (s1, s2, s3, s4, still)
+    return f"create ADMIN {s1}; reset Umhlanga clinician {s2}; disable admin {s3}; clinician listing staff {s4}; a.khumalo unaffected {still}"
+
+
 @tc("IT-27", "Security", "Sign-out revokes the token", "Token valid before, 401 after")
 def _():
     s0, _, _ = call("GET", "/security/api/v1/auth/me", S["clin2"])

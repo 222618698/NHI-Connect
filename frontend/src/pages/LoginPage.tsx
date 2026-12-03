@@ -78,7 +78,6 @@ export default function LoginPage() {
         <button type="submit" disabled={busy} className="w-full rounded-lg bg-teal py-3 text-[15px] font-semibold text-white hover:bg-teal-dark disabled:opacity-60">
           {busy ? 'Signing in…' : 'Sign In'}
         </button>
-        <p className="mt-4 text-center text-xs text-ink-faint">Demo environment &mdash; sign in with the account your administrator gave you.</p>
       </form>
     </div>
   );

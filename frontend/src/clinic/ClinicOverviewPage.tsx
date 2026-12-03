@@ -72,7 +72,7 @@ export default function ClinicOverviewPage() {
                   </li>
                 ))}
               </ul>
-              <p className="mt-3 text-xs text-ink-faint">To add or remove staff accounts, contact your NHI-Connect administrator.</p>
+              <p className="mt-3 text-xs text-ink-faint">Add staff, reset passwords or disable accounts on the <Link to="/clinic/staff" className="font-semibold text-teal hover:underline">Staff</Link> page.</p>
             </Card>
           </div>
 

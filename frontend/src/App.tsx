@@ -14,6 +14,7 @@ import ClinicLayout from './clinic/ClinicLayout';
 import ClinicOverviewPage from './clinic/ClinicOverviewPage';
 import ClinicPatientsPage from './clinic/ClinicPatientsPage';
 import ClinicPatientPage from './clinic/ClinicPatientPage';
+import ClinicStaffPage from './clinic/ClinicStaffPage';
 
 export default function App() {
   const { user, checking } = useAuth();
@@ -51,6 +52,7 @@ export default function App() {
           <Route index element={<ClinicOverviewPage />} />
           <Route path="patients" element={<ClinicPatientsPage />} />
           <Route path="patients/:patientId" element={<ClinicPatientPage />} />
+          <Route path="staff" element={<ClinicStaffPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/clinic" replace />} />
       </Routes>

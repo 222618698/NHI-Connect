@@ -60,9 +60,11 @@ public class AdminController {
     private final za.nhiconnect.service.RecordEntryService entries;
 
     private final za.nhiconnect.service.ConsentService consent;
+    private final za.nhiconnect.auth.AccountService accounts;
 
     public AdminController(JdbcTemplate jdbc, AuthService auth, AuditService audit, za.nhiconnect.service.RecordEntryService entries,
-                           za.nhiconnect.service.ConsentService consent) {
+                           za.nhiconnect.service.ConsentService consent, za.nhiconnect.auth.AccountService accounts) {
+        this.accounts = accounts;
         this.jdbc = jdbc;
         this.auth = auth;
         this.audit = audit;
@@ -172,45 +174,20 @@ public class AdminController {
             Integer exists = jdbc.queryForObject("SELECT count(*) FROM hospital_facility WHERE facility_id = ?", Integer.class, facilityId);
             if (exists == null || exists == 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "That clinic does not exist.");
         }
-        String username = body.username().trim().toLowerCase();
-        Integer clash = jdbc.queryForObject("SELECT count(*) FROM app_user WHERE username = ?", Integer.class, username);
-        if (clash != null && clash > 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "That username is already taken.");
-
-        UUID id = UUID.randomUUID();
-        jdbc.update("INSERT INTO app_user (user_id, username, password_hash, full_name, role, facility_id) VALUES (?, ?, ?, ?, ?, ?)",
-                id, username, auth.hash(body.password()), body.fullName().trim(), role, facilityId);
-        User created = jdbc.queryForObject(USER_SELECT + " WHERE u.user_id = ?", (rs, i) -> userRow(rs), id);
-        audit.log(admin, "USER_CREATED", null,
-                created.fullName() + " (" + username + ", " + role.toLowerCase()
-                        + (created.facilityName() != null ? ", " + created.facilityName() : "") + ")",
-                AuditService.SUCCESS);
-        return created;
+        UUID id = accounts.create(admin, body.username(), body.fullName(), body.password(), role, facilityId);
+        return jdbc.queryForObject(USER_SELECT + " WHERE u.user_id = ?", (rs, i) -> userRow(rs), id);
     }
 
     @PatchMapping("/users/{userId}")
     public User setActive(HttpServletRequest request, @PathVariable UUID userId, @Valid @RequestBody UserStatus body) {
-        CurrentUser admin = CurrentUser.require(request, CurrentUser.ADMIN);
-        if (admin.id().equals(userId) && !body.active()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You can't disable your own account.");
-        }
-        int updated = jdbc.update("UPDATE app_user SET active = ? WHERE user_id = ?", body.active(), userId);
-        if (updated == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found.");
-        if (!body.active()) auth.endAllSessions(userId);
-        User user = jdbc.queryForObject(USER_SELECT + " WHERE u.user_id = ?", (rs, i) -> userRow(rs), userId);
-        audit.log(admin, body.active() ? "USER_ENABLED" : "USER_DISABLED", null, user.fullName() + " (" + user.username() + ")", AuditService.SUCCESS);
-        return user;
+        accounts.setActive(CurrentUser.require(request, CurrentUser.ADMIN), userId, body.active());
+        return jdbc.queryForObject(USER_SELECT + " WHERE u.user_id = ?", (rs, i) -> userRow(rs), userId);
     }
 
     @PostMapping("/users/{userId}/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void resetPassword(HttpServletRequest request, @PathVariable UUID userId, @Valid @RequestBody PasswordReset body) {
-        CurrentUser admin = CurrentUser.require(request, CurrentUser.ADMIN);
-        int updated = jdbc.update("UPDATE app_user SET password_hash = ? WHERE user_id = ?", auth.hash(body.password()), userId);
-        if (updated == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found.");
-        auth.endAllSessions(userId);
-        String username = jdbc.queryForObject("SELECT username FROM app_user WHERE user_id = ?", String.class, userId);
-        auth.clearSignInLock(username);   // a reset also lifts a sign-in lock-out (DEF-013)
-        audit.log(admin, "PASSWORD_RESET", null, "Account: " + username, AuditService.SUCCESS);
+        accounts.resetPassword(CurrentUser.require(request, CurrentUser.ADMIN), userId, body.password());
     }
 
     // ------------------------------------------------------------------ updates sent in by clinicians / nurses

@@ -47,9 +47,11 @@ public class ClinicController {
     private final AuditService audit;
     private final RecordEntryService entries;
     private final za.nhiconnect.service.ConsentService consent;
+    private final za.nhiconnect.auth.AccountService accounts;
 
     public ClinicController(JdbcTemplate jdbc, AuditService audit, RecordEntryService entries,
-                            za.nhiconnect.service.ConsentService consent) {
+                            za.nhiconnect.service.ConsentService consent, za.nhiconnect.auth.AccountService accounts) {
+        this.accounts = accounts;
         this.jdbc = jdbc;
         this.audit = audit;
         this.entries = entries;
@@ -71,7 +73,12 @@ public class ClinicController {
                        (SELECT count(*) FROM patient_document WHERE facility_id = ?),
                        (SELECT count(*) FROM record_update WHERE facility_id = ? AND reviewed_at IS NULL)
                 """, (rs, i) -> new ClinicStats(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4)), fid, fid, fid, fid);
-        List<Staff> staff = jdbc.query("""
+        List<Staff> staff = staffAt(fid);
+        return new ClinicOverview(facility, stats, staff, AdminController.queryAudit(jdbc, fid, null, null, 50));
+    }
+
+    private List<Staff> staffAt(UUID fid) {
+        return jdbc.query("""
                 SELECT u.user_id, u.username, u.full_name, u.role, u.active, u.last_login_at,
                        EXISTS (SELECT 1 FROM auth_session s WHERE s.user_id = u.user_id
                                AND s.ended_at IS NULL AND s.expires_at > now()
@@ -80,7 +87,51 @@ public class ClinicController {
                 """.formatted(AdminController.ACTIVE_MINUTES), (rs, i) -> new Staff(rs.getObject("user_id", UUID.class), rs.getString("username"),
                 rs.getString("full_name"), rs.getString("role"), rs.getBoolean("active"),
                 rs.getObject("last_login_at", OffsetDateTime.class), rs.getBoolean("signed_in")), fid);
-        return new ClinicOverview(facility, stats, staff, AdminController.queryAudit(jdbc, fid, null, null, 50));
+    }
+
+    // ------------------------------------------------------------------ staff accounts at this clinic
+    // A clinic manages sign-ins for its own facility only: clinicians/nurses and other clinic staff, never
+    // administrators, and never another facility's accounts (those answer 404).
+
+    public record NewStaff(
+            @NotBlank(message = "Enter a username.") @Size(max = 60) @Pattern(regexp = "[A-Za-z0-9._-]+", message = "Usernames may use letters, digits, '.', '_' and '-'.") String username,
+            @NotBlank(message = "Enter the person's full name.") @Size(max = 150) String fullName,
+            @NotBlank(message = "Enter a password.") @Size(min = 8, max = 100, message = "Passwords must be at least 8 characters.") String password,
+            @NotBlank(message = "Choose the account type.") String role) {}
+    public record StaffStatus(@NotNull Boolean active) {}
+    public record StaffPassword(@NotBlank @Size(min = 8, max = 100, message = "Passwords must be at least 8 characters.") String password) {}
+
+    @GetMapping("/staff")
+    public List<Staff> staff(HttpServletRequest request) {
+        return staffAt(CurrentUser.require(request, CurrentUser.CLINIC).facilityId());
+    }
+
+    @PostMapping("/staff")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Staff addStaff(HttpServletRequest request, @Valid @RequestBody NewStaff body) {
+        CurrentUser clinic = CurrentUser.require(request, CurrentUser.CLINIC);
+        String role = body.role().trim().toUpperCase();
+        if (!za.nhiconnect.auth.AccountService.CLINIC_MANAGED_ROLES.contains(role)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Clinics can create Clinician / Nurse and Clinic staff accounts only.");
+        }
+        UUID id = accounts.create(clinic, body.username(), body.fullName(), body.password(), role, clinic.facilityId());
+        return staffAt(clinic.facilityId()).stream().filter(s -> s.id().equals(id)).findFirst().orElseThrow();
+    }
+
+    @PatchMapping("/staff/{userId}")
+    public Staff setStaffActive(HttpServletRequest request, @PathVariable UUID userId, @Valid @RequestBody StaffStatus body) {
+        CurrentUser clinic = CurrentUser.require(request, CurrentUser.CLINIC);
+        accounts.requireClinicManaged(clinic, userId);
+        accounts.setActive(clinic, userId, body.active());
+        return staffAt(clinic.facilityId()).stream().filter(s -> s.id().equals(userId)).findFirst().orElseThrow();
+    }
+
+    @PostMapping("/staff/{userId}/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetStaffPassword(HttpServletRequest request, @PathVariable UUID userId, @Valid @RequestBody StaffPassword body) {
+        CurrentUser clinic = CurrentUser.require(request, CurrentUser.CLINIC);
+        accounts.requireClinicManaged(clinic, userId);
+        accounts.resetPassword(clinic, userId, body.password());
     }
 
     // ------------------------------------------------------------------ updates sent in by clinicians / nurses

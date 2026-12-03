@@ -113,6 +113,14 @@ export interface ClinicStaff {
   signedInNow: boolean;
 }
 
+/** A sign-in a clinic creates for its own facility (never an administrator). */
+export interface NewClinicStaff {
+  username: string;
+  fullName: string;
+  password: string;
+  role: 'CLINICIAN' | 'CLINIC';
+}
+
 export interface ClinicOverview {
   facility: { id: string; name: string; province: string };
   stats: { patients: number; entriesAddedThisMonth: number; documents: number; pendingUpdates: number };
